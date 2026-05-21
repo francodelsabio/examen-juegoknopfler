@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GALAGA DUO</title>
+
+<style>
+    body{
+        margin:0;
+        font-family:Arial, Helvetica, sans-serif;
+        background:#111;
+        color:white;
+        text-align:center;
+    }
+
+    #menu, #gameOver{
+        position:absolute;
+        width:100%;
+        height:100%;
+        display:flex;
+        flex-direction:column;
+        justify-content:center;
+        align-items:center;
+        background:#111;
+    }
+
+    h1{
+        color:#00ccff;
+    }
+
+    button{
+        padding:10px 20px;
+        border:none;
+        background:#00ccff;
+        color:black;
+        font-weight:bold;
+        cursor:pointer;
+        margin-top:10px;
+    }
+
+    canvas{
+        background:black;
+        display:none;
+        margin:auto;
+        border:2px solid white;
+    }
+
+    #scoreboard{
+        margin-top:10px;
+        background:#222;
+        padding:10px;
+        width:300px;
+    }
+
+    input{
+        padding:10px;
+        margin-top:10px;
+    }
+</style>
+</head>
+<body>
+
+<div id="menu">
+    <h1>GALAGA DUO</h1>
+
+    <p>
+        <b>Jugador 1 (Defensor)</b><br>
+        WASD para moverse
+    </p>
+
+    <p>
+        <b>Jugador 2 (Atacante)</b><br>
+        Flechas para moverse
+    </p>
+
+    <p>
+        El atacante dispara automáticamente cada 1.5 segundos.<br>
+        El defensor debe sobrevivir el mayor tiempo posible.
+    </p>
+
+    <button onclick="startGame()">JUGAR</button>
+</div>
+
+<canvas id="gameCanvas" width="900" height="600"></canvas>
+
+<div id="gameOver" style="display:none;">
+    <h1>GAME OVER</h1>
+    <p id="finalScore"></p>
+
+    <input type="text" id="playerName" placeholder="Tu nombre">
+
+    <button onclick="saveScore()">Guardar Puntaje</button>
+
+    <div id="scoreboard">
+        <h3>MEJORES TIEMPOS</h3>
+        <ul id="scoresList"></ul>
+    </div>
+
+    <button onclick="restartGame()">Volver a jugar</button>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+let keys = {};
+
+let gameRunning = false;
+let startTime;
+let elapsedTime = 0;
+
+const defender = {
+    x: 400,
+    y: 500,
+    size: 45,
+    speed: 5,
+    hp: 100
+};
+
+const attacker = {
+    x: 400,
+    y: 50,
+    size: 45,
+    speed: 5
+};
+
+let bullets = [];
+let rewards = [];
+let attackRewards = [];
+let rapidFire = false;
+
+document.addEventListener("keydown", (e)=>{
+    keys[e.key] = true;
+});
+
+document.addEventListener("keyup", (e)=>{
+    keys[e.key] = false;
+});
+
+function startGame(){
+
+    document.getElementById("menu").style.display = "none";
+    document.getElementById("gameOver").style.display = "none";
+
+    canvas.style.display = "block";
+
+    defender.x = 400;
+    defender.y = 500;
+    defender.hp = 100;
+
+    attacker.x = 400;
+    attacker.y = 50;
+
+    bullets = [];
+    rewards = [];
+
+    gameRunning = true;
+
+    startTime = Date.now();
+
+    shootLoop();
+    rewardLoop();
+
+    gameLoop();
+}
+
+function shootLoop(){
+
+    if(!gameRunning) return;
+
+    if(rapidFire){
+
+        for(let i = 0; i < 5; i++){
+
+            setTimeout(()=>{
+
+                bullets.push({
+                    x: attacker.x + attacker.size/2 - 9,
+                    y: attacker.y + attacker.size,
+                    width:18,
+                    height:28,
+                    speed:7
+                });
+
+            }, i * 150);
+        }
+
+        rapidFire = false;
+
+    }else{
+
+        bullets.push({
+            x: attacker.x + attacker.size/2 - 9,
+            y: attacker.y + attacker.size,
+            width:18,
+            height:28,
+            speed:5
+        });
+    }
+
+    setTimeout(shootLoop, 1500);
+}
+
+
+function rewardLoop(){
+
+    if(!gameRunning) return;
+
+    // RECOMPENSA DEFENSOR (vida)
+    const reward = {
+        x: Math.random() * (canvas.width - 20),
+        y: Math.random() * (canvas.height - 20),
+        size:20
+    };
+
+    rewards.push(reward);
+
+    setTimeout(()=>{
+        rewards = rewards.filter(r => r !== reward);
+    },10000);
+
+    // RECOMPENSA ATACANTE (ráfaga)
+    const attackReward = {
+        x: Math.random() * (canvas.width - 20),
+        y: Math.random() * 200,
+        size:25
+    };
+
+    attackRewards.push(attackReward);
+
+    setTimeout(()=>{
+        attackRewards = attackRewards.filter(r => r !== attackReward);
+    },10000);
+
+    setTimeout(rewardLoop, 30000);
+}
+
+function update(){
+
+    // DEFENSOR WASD
+    if(keys["w"]) defender.y -= defender.speed;
+    if(keys["s"]) defender.y += defender.speed;
+    if(keys["a"]) defender.x -= defender.speed;
+    if(keys["d"]) defender.x += defender.speed;
+
+    // ATACANTE FLECHAS
+    if(keys["ArrowUp"]) attacker.y -= attacker.speed;
+    if(keys["ArrowDown"]) attacker.y += attacker.speed;
+    if(keys["ArrowLeft"]) attacker.x -= attacker.speed;
+    if(keys["ArrowRight"]) attacker.x += attacker.speed;
+
+    // LIMITES
+    defender.x = Math.max(0, Math.min(canvas.width - defender.size, defender.x));
+    defender.y = Math.max(0, Math.min(canvas.height - defender.size, defender.y));
+
+    attacker.x = Math.max(0, Math.min(canvas.width - attacker.size, attacker.x));
+    attacker.y = Math.max(0, Math.min(canvas.height - attacker.size, attacker.y));
+
+    // BALAS
+    bullets.forEach((bullet, index)=>{
+
+        bullet.y += bullet.speed;
+
+        if(
+            bullet.x < defender.x + defender.size &&
+            bullet.x + bullet.width > defender.x &&
+            bullet.y < defender.y + defender.size &&
+            bullet.y + bullet.height > defender.y
+        ){
+            defender.hp -= 10;
+            bullets.splice(index,1);
+        }
+
+        if(bullet.y > canvas.height){
+            bullets.splice(index,1);
+        }
+    });
+
+    // RECOMPENSAS
+    rewards.forEach((reward, index)=>{
+
+        if(
+            reward.x < defender.x + defender.size &&
+            reward.x + reward.size > defender.x &&
+            reward.y < defender.y + defender.size &&
+            reward.y + reward.size > defender.y
+        ){
+            defender.hp += 10;
+
+            if(defender.hp > 100){
+                defender.hp = 100;
+            }
+
+            rewards.splice(index,1);
+        }
+        // RECOMPENSAS ATACANTE
+attackRewards.forEach((reward, index)=>{
+
+    if(
+        reward.x < attacker.x + attacker.size &&
+        reward.x + reward.size > attacker.x &&
+        reward.y < attacker.y + attacker.size &&
+        reward.y + reward.size > attacker.y
+    ){
+
+        rapidFire = true;
+
+        attackRewards.splice(index,1);
+    }
+});
+
+    });
+
+    if(defender.hp <= 0){
+        endGame();
+    }
+
+    elapsedTime = Math.floor((Date.now() - startTime)/1000);
+}
+
+function draw(){
+
+    // FONDO ESPACIAL
+    ctx.fillStyle = "#000011";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // ESTRELLAS
+    for(let i = 0; i < 100; i++){
+
+        let x = (i * 97) % canvas.width;
+        let y = (i * 57 + elapsedTime * 2) % canvas.height;
+
+        ctx.fillStyle = "white";
+        ctx.fillRect(x, y, 2, 2);
+    }
+
+    // NEBULOSAS
+    ctx.fillStyle = "rgba(0, 100, 255, 0.08)";
+    ctx.beginPath();
+    ctx.arc(200,150,120,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255, 0, 150, 0.06)";
+    ctx.beginPath();
+    ctx.arc(700,400,180,0,Math.PI*2);
+    ctx.fill();
+
+// =========================
+// NAVE DEFENSORA GRANDE
+// =========================
+
+ctx.fillStyle = "#00d9ff";
+
+// punta
+ctx.fillRect(defender.x + 18, defender.y, 9, 9);
+
+// cuerpo
+ctx.fillRect(defender.x + 12, defender.y + 9, 21, 18);
+
+// alas
+ctx.fillRect(defender.x, defender.y + 18, 45, 9);
+
+// motores
+ctx.fillStyle = "#ffffff";
+ctx.fillRect(defender.x + 6, defender.y + 27, 9, 9);
+ctx.fillRect(defender.x + 30, defender.y + 27, 9, 9);
+
+// fuego
+ctx.fillStyle = "orange";
+ctx.fillRect(defender.x + 7, defender.y + 36, 6, 9);
+ctx.fillRect(defender.x + 32, defender.y + 36, 6, 9);
+
+// =========================
+// NAVE ATACANTE GRANDE
+// =========================
+
+ctx.fillStyle = "#ff3333";
+
+// punta
+ctx.fillRect(attacker.x + 18, attacker.y + 36, 9, 9);
+
+// cuerpo
+ctx.fillRect(attacker.x + 12, attacker.y + 18, 21, 18);
+
+// alas
+ctx.fillRect(attacker.x, attacker.y + 9, 45, 9);
+
+// cabina
+ctx.fillStyle = "#ffaa00";
+ctx.fillRect(attacker.x + 18, attacker.y + 18, 9, 9);
+
+    // =========================
+    // BALAS / ASTEROIDES
+    // =========================
+
+    bullets.forEach((bullet)=>{
+
+        ctx.fillStyle = "#aa5500";
+
+        ctx.beginPath();
+        ctx.arc(
+            bullet.x + bullet.width/3,
+            bullet.y + bullet.height/3,
+            14,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+
+        // brillo
+        ctx.fillStyle = "orange";
+
+        ctx.beginPath();
+        ctx.arc(
+            bullet.x + bullet.width/3 - 3,
+            bullet.y + bullet.height/3 - 3,
+            3,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+    });
+
+    // =========================
+    // RECOMPENSAS
+    // =========================
+
+    rewards.forEach((reward)=>{
+
+        // brillo
+        ctx.fillStyle = "rgba(0,255,100,0.3)";
+        ctx.beginPath();
+        ctx.arc(
+            reward.x + reward.size/2,
+            reward.y + reward.size/2,
+            18,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        // núcleo
+        ctx.fillStyle = "#00ff88";
+        ctx.beginPath();
+        ctx.arc(
+            reward.x + reward.size/2,
+            reward.y + reward.size/2,
+            10,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+
+        // cruz de vida
+        ctx.fillStyle = "white";
+        ctx.fillRect(reward.x + 8, reward.y + 3, 4, 14);
+        ctx.fillRect(reward.x + 3, reward.y + 8, 14, 4);
+    });
+    // =========================
+// RECOMPENSAS ATACANTE
+// =========================
+
+attackRewards.forEach((reward)=>{
+
+    // brillo rojo
+    ctx.fillStyle = "rgba(255,0,0,0.3)";
+    ctx.beginPath();
+    ctx.arc(
+        reward.x + reward.size/2,
+        reward.y + reward.size/2,
+        20,
+        0,
+        Math.PI * 2
+    );
+    ctx.fill();
+
+    // núcleo
+    ctx.fillStyle = "#ff3333";
+    ctx.beginPath();
+    ctx.arc(
+        reward.x + reward.size/2,
+        reward.y + reward.size/2,
+        12,
+        0,
+        Math.PI * 2
+    );
+    ctx.fill();
+
+    // símbolo ráfaga
+    ctx.fillStyle = "white";
+
+    ctx.fillRect(reward.x + 5, reward.y + 6, 3, 12);
+    ctx.fillRect(reward.x + 11, reward.y + 3, 3, 18);
+    ctx.fillRect(reward.x + 17, reward.y + 6, 3, 12);
+});
+
+    // =========================
+    // HUD FUTURISTA
+    // =========================
+
+    // fondo hud
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillRect(10,10,220,70);
+
+    // vida
+    ctx.fillStyle = "white";
+    ctx.font = "18px Arial";
+    ctx.fillText("VIDA", 20, 30);
+
+    ctx.fillStyle = "gray";
+    ctx.fillRect(80,18,120,15);
+
+    ctx.fillStyle = "#00ff88";
+    ctx.fillRect(80,18,defender.hp * 1.2,15);
+
+    // tiempo
+    ctx.fillStyle = "white";
+    ctx.fillText("TIEMPO: " + elapsedTime + "s", 20, 60);
+}
+
+function gameLoop(){
+
+    if(!gameRunning) return;
+
+    update();
+    draw();
+
+    requestAnimationFrame(gameLoop);
+}
+
+function endGame(){
+
+    gameRunning = false;
+
+    canvas.style.display = "none";
+
+    document.getElementById("gameOver").style.display = "flex";
+
+    document.getElementById("finalScore").innerText =
+        "Tiempo sobrevivido: " + elapsedTime + " segundos";
+}
+
+function saveScore(){
+
+    const name = document.getElementById("playerName").value || "Jugador";
+
+    let scores = JSON.parse(localStorage.getItem("scores")) || [];
+
+    scores.push({
+        name:name,
+        time:elapsedTime
+    });
+
+    scores.sort((a,b)=> b.time - a.time);
+
+    localStorage.setItem("scores", JSON.stringify(scores));
+
+    loadScores();
+}
+
+function loadScores(){
+
+    let scores = JSON.parse(localStorage.getItem("scores")) || [];
+
+    const list = document.getElementById("scoresList");
+
+    list.innerHTML = "";
+
+    scores.slice(0,10).forEach(score=>{
+
+        const li = document.createElement("li");
+
+        li.innerText = score.name + " - " + score.time + "s";
+
+        list.appendChild(li);
+    });
+}
+
+function restartGame(){
+
+    startGame();
+}
+
+loadScores();
+
+</script>
+
+</body>
+</html>
